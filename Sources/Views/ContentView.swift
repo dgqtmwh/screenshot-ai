@@ -155,7 +155,7 @@ struct ContentView: View {
                 .foregroundColor(.secondary)
             Text("截屏后点击左下角缩略图\n选择「截屏 AI」即可自动处理")
                 .font(.subheadline)
-                .foregroundColor(.tertiary)
+                .foregroundColor(Color(.tertiaryLabel))
                 .multilineTextAlignment(.center)
         }
         .padding(.top, 40)
@@ -204,14 +204,14 @@ struct ScreenshotCard: View {
                     
                     Text(item.createdAt.formatted(date: .abbreviated, time: .shortened))
                         .font(.caption2)
-                        .foregroundColor(.tertiary)
+                        .foregroundColor(Color(.tertiaryLabel))
                 }
                 
                 Spacer()
                 
                 Image(systemName: "chevron.right")
                     .font(.caption)
-                    .foregroundColor(.tertiary)
+                    .foregroundColor(Color(.tertiaryLabel))
             }
             .padding(12)
             .background(Color(.systemBackground))
