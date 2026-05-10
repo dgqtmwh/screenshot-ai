@@ -12,7 +12,7 @@ final class StorageService {
     var isReady: Bool { container != nil }
     
     func setup() {
-        let schema = Schema([SavedItem.self])
+        let schema = Schema([ScreenshotItem.self])
         let config = ModelConfiguration(
             "Main",
             schema: schema,
@@ -26,12 +26,12 @@ final class StorageService {
     
     // MARK: - CRUD
     
-    func save(_ item: SavedItem) {
+    func save(_ item: ScreenshotItem) {
         context?.insert(item)
         try? context?.save()
     }
     
-    func delete(_ item: SavedItem) {
+    func delete(_ item: ScreenshotItem) {
         context?.delete(item)
         try? context?.save()
     }
@@ -40,40 +40,18 @@ final class StorageService {
         try? context?.save()
     }
     
-    func fetchAll() -> [SavedItem] {
-        let descriptor = FetchDescriptor<SavedItem>(
+    func fetchAll() -> [ScreenshotItem] {
+        let descriptor = FetchDescriptor<ScreenshotItem>(
             sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
         )
         return (try? context?.fetch(descriptor)) ?? []
     }
     
-    func fetchRecent(limit: Int = 20) -> [SavedItem] {
-        var descriptor = FetchDescriptor<SavedItem>(
+    func fetchRecent(limit: Int = 20) -> [ScreenshotItem] {
+        var descriptor = FetchDescriptor<ScreenshotItem>(
             sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
         )
         descriptor.fetchLimit = limit
-        return (try? context?.fetch(descriptor)) ?? []
-    }
-    
-    func search(query: String) -> [SavedItem] {
-        let descriptor = FetchDescriptor<SavedItem>(
-            predicate: #Predicate { item in
-                item.title.localizedStandardContains(query) ||
-                (item.summary?.localizedStandardContains(query) ?? false) ||
-                (item.category?.localizedStandardContains(query) ?? false)
-            },
-            sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
-        )
-        return (try? context?.fetch(descriptor)) ?? []
-    }
-    
-    func fetchByCategory(_ category: String) -> [SavedItem] {
-        let descriptor = FetchDescriptor<SavedItem>(
-            predicate: #Predicate { item in
-                item.category == category
-            },
-            sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
-        )
         return (try? context?.fetch(descriptor)) ?? []
     }
     
@@ -83,11 +61,10 @@ final class StorageService {
         guard !items.isEmpty else { return 0 }
         
         for shared in items {
-            let item = SavedItem(
+            let item = ScreenshotItem(
                 title: shared.title,
-                url: shared.url,
-                originalText: shared.text,
-                sourceType: SourceType(rawValue: shared.sourceType) ?? .text
+                imageData: shared.imageData,
+                sourceType: shared.sourceType
             )
             save(item)
         }
@@ -97,7 +74,7 @@ final class StorageService {
     }
     
     var itemCount: Int {
-        let descriptor = FetchDescriptor<SavedItem>()
+        let descriptor = FetchDescriptor<ScreenshotItem>()
         return (try? context?.fetchCount(descriptor)) ?? 0
     }
 }

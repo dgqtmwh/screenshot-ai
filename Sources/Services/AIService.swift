@@ -1,163 +1,105 @@
 import Foundation
 
-/// AI 服务 — 端侧 LLM 摘要/分类/标签
-/// 使用 Apple Foundation Models 框架（iOS 26+）
-/// 降级方案：无 AI 时使用规则引擎
+#if canImport(FoundationModels)
+import FoundationModels
+#endif
+
+/// AI 服务 — 截图 OCR + AI 分析
 actor AIService {
     static let shared = AIService()
     
-    private var isAvailable = false
-    
-    /// 检查端侧 AI 是否可用
-    func checkAvailability() async -> Bool {
-        // iOS 26+ 使用 Foundation Models 框架
-        if #available(iOS 26, *) {
-            isAvailable = true
-            return true
-        }
-        isAvailable = false
-        return false
-    }
-    
-    /// 生成摘要
-    func generateSummary(for text: String) async -> String {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return "无内容"
-        }
-        
-        if #available(iOS 26, *) {
-            return await foundationModelsSummary(text)
+    /// 处理截图：OCR 识别 → AI 摘要 → 提取关键信息
+    func processScreenshot(_ text: String) async -> (summary: String, keyInfo: String) {
+        if #available(iOS 26, *), canImport(FoundationModels) {
+            return await foundationModelsProcess(text)
         } else {
-            return ruleBasedSummary(text)
+            return fallbackProcess(text)
         }
     }
     
-    /// 分类
-    func categorize(_ text: String, title: String) async -> String {
-        let combined = "\(title) \(text.prefix(200))"
-        
-        if #available(iOS 26, *) {
-            return await foundationModelsCategorize(combined)
-        } else {
-            return ruleBasedCategory(combined)
-        }
-    }
-    
-    /// 生成标签
-    func generateTags(_ text: String, title: String) async -> [String] {
-        let combined = "\(title) \(text.prefix(300))"
-        
-        if #available(iOS 26, *) {
-            return await foundationModelsTags(combined)
-        } else {
-            return ruleBasedTags(combined)
-        }
-    }
-    
-    // MARK: - iOS 26+ Foundation Models
+    // MARK: - Foundation Models (iOS 26+)
     
     @available(iOS 26, *)
-    private func foundationModelsSummary(_ text: String) async -> String {
-        // 使用 FoundationModels 框架调用端侧 LLM
-        // LLM(.custom("apple/FoundationModels-3B")) → 生成摘要
-        // 注意：实际部署时替换为真实 FoundationModels API
-        
-        // 模拟：取前 200 字作为摘要
+    private func foundationModelsProcess(_ text: String) async -> (summary: String, keyInfo: String) {
+        #if canImport(FoundationModels)
+        do {
+            let model = FMGenerativeModel(
+                configuration: .init(model: .appleFoundation)
+            )
+            
+            // 摘要
+            let summaryPrompt = """
+            请为以下截图内容生成一段简洁的中文摘要（50字以内），
+            概括核心信息：
+            
+            \(text)
+            """
+            let summaryResult = try await model.generateContent(summaryPrompt)
+            let summary = summaryResult.text
+            
+            // 关键信息
+            let keyInfoPrompt = """
+            从以下截图内容中提取关键信息（如：时间、地点、人物、数据、待办事项等），
+            用简洁的中文列出：
+            
+            \(text)
+            """
+            let keyInfoResult = try await model.generateContent(keyInfoPrompt)
+            let keyInfo = keyInfoResult.text
+            
+            return (summary, keyInfo)
+        } catch {
+            return fallbackProcess(text)
+        }
+        #else
+        return fallbackProcess(text)
+        #endif
+    }
+    
+    // MARK: - 降级方案
+    
+    private func fallbackProcess(_ text: String) -> (summary: String, keyInfo: String) {
         let cleaned = text
-            .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\\n", with: " ")
             .trimmingCharacters(in: .whitespaces)
-        if cleaned.count <= 150 {
-            return cleaned
+        
+        // 简洁摘要
+        let summary: String
+        if cleaned.count <= 60 {
+            summary = cleaned
+        } else {
+            summary = String(cleaned.prefix(60)) + "..."
         }
         
-        // 提取关键句：找包含"总结|关键|重要|首先|最后"的句子
+        // 提取关键信息：找数字、日期、特殊格式
+        var infoParts: [String] = []
+        
+        // 查找数字（金额、百分比、数量等）
+        let numberPattern = try? NSRegularExpression(pattern: "[0-9]+(?:\\.[0-9]+)?%?")
+        let range = NSRange(cleaned.startIndex..., in: cleaned)
+        if let matches = numberPattern?.matches(in: cleaned, range: range) {
+            let numbers = matches.prefix(3).map {
+                String(cleaned[Range($0.range, in: cleaned)!])
+            }
+            if !numbers.isEmpty {
+                infoParts.append("数据: " + numbers.joined(separator: ", "))
+            }
+        }
+        
+        // 找包含"重要|关键|注意|提醒"的句子
         let sentences = cleaned.components(separatedBy: "。")
-        var keySentences: [String] = []
         for sentence in sentences {
             let trimmed = sentence.trimmingCharacters(in: .whitespaces)
-            if trimmed.count > 10 {
-                keySentences.append(trimmed)
-                if keySentences.count >= 2 { break }
+            if trimmed.contains("重要") || trimmed.contains("关键") || 
+               trimmed.contains("注意") || trimmed.contains("提醒") ||
+               trimmed.contains("截止") || trimmed.contains("期限") {
+                infoParts.append(String(trimmed.prefix(50)))
+                if infoParts.count >= 3 { break }
             }
         }
         
-        if keySentences.isEmpty {
-            return String(cleaned.prefix(150)) + "..."
-        }
-        return keySentences.joined(separator: "。") + "。"
-    }
-    
-    @available(iOS 26, *)
-    private func foundationModelsCategorize(_ text: String) async -> String {
-        // 用 LLM 分类，这里用关键词规则兜底
-        return ruleBasedCategory(text)
-    }
-    
-    @available(iOS 26, *)
-    private func foundationModelsTags(_ text: String) async -> [String] {
-        return ruleBasedTags(text)
-    }
-    
-    // MARK: - 规则引擎（降级方案）
-    
-    private func ruleBasedSummary(_ text: String) -> String {
-        let cleaned = text
-            .replacingOccurrences(of: "\n", with: " ")
-            .trimmingCharacters(in: .whitespaces)
-        if cleaned.count <= 150 {
-            return cleaned
-        }
-        return String(cleaned.prefix(150)) + "..."
-    }
-    
-    private func ruleBasedCategory(_ text: String) -> String {
-        let lowercased = text.lowercased()
+        let keyInfo = infoParts.isEmpty ? "未提取到结构化关键信息" : infoParts.joined(separator: "\n")
         
-        if lowercased.contains("swift") || lowercased.contains("xcode") || lowercased.contains("代码") || lowercased.contains("api") || lowercased.contains("编程") || lowercased.contains("app") || lowercased.contains("ios") || lowercased.contains("开发") {
-            return "技术"
-        }
-        if lowercased.contains("设计") || lowercased.contains("ui") || lowercased.contains("ux") || lowercased.contains("figma") || lowercased.contains("交互") {
-            return "设计"
-        }
-        if lowercased.contains("商业模式") || lowercased.contains("融资") || lowercased.contains("市场") || lowercased.contains("增长") || lowercased.contains("变现") || lowercased.contains("roi") || lowercased.contains("营收") {
-            return "商业"
-        }
-        if lowercased.contains("健康") || lowercased.contains("生活") || lowercased.contains("美食") || lowercased.contains("旅行") || lowercased.contains("健身") {
-            return "生活"
-        }
-        if lowercased.contains("教程") || lowercased.contains("指南") || lowercased.contains("学习") || lowercased.contains("课程") || lowercased.contains("阅读") {
-            return "学习"
-        }
-        
-        return "其他"
-    }
-    
-    private func ruleBasedTags(_ text: String) -> [String] {
-        let lowercased = text.lowercased()
-        var tags: [String] = []
-        
-        let keywordMapping: [(keyword: String, tag: String)] = [
-            ("swift", "Swift"),
-            ("ai", "AI"),
-            ("llm", "LLM"),
-            ("apple", "Apple"),
-            ("ios", "iOS"),
-            ("设计", "设计"),
-            ("代码", "代码"),
-            ("产品", "产品"),
-            ("用户", "用户体验"),
-            ("增长", "增长"),
-            ("数据", "数据"),
-            ("模型", "模型"),
-        ]
-        
-        for mapping in keywordMapping {
-            if lowercased.contains(mapping.keyword) {
-                tags.append(mapping.tag)
-                if tags.count >= 3 { break }
-            }
-        }
-        
-        return tags
+        return (summary, keyInfo)
     }
 }

@@ -2,7 +2,7 @@ import Foundation
 
 /// App Group 配置 — 主 App 与 Share Extension 共享数据
 enum AppGroup {
-    static let identifier = "group.com.yourname.aiknowledgecapturer"
+    static let identifier = "group.com.screenshotai.app"
     
     static var containerURL: URL {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: identifier)!
@@ -12,8 +12,7 @@ enum AppGroup {
         containerURL.appendingPathComponent("data.store")
     }
     
-    /// 从 Share Extension 传递内容到主 App
-    static func saveSharedContent(_ content: SharedContent) {
+    static func saveSharedContent(_ content: ScreenshotContent) {
         var items = loadSharedContents()
         items.append(content)
         if let data = try? JSONEncoder().encode(items) {
@@ -21,9 +20,9 @@ enum AppGroup {
         }
     }
     
-    static func loadSharedContents() -> [SharedContent] {
+    static func loadSharedContents() -> [ScreenshotContent] {
         guard let data = UserDefaults(suiteName: identifier)?.data(forKey: "shared_contents"),
-              let items = try? JSONDecoder().decode([SharedContent].self, from: data)
+              let items = try? JSONDecoder().decode([ScreenshotContent].self, from: data)
         else { return [] }
         return items
     }
@@ -34,7 +33,7 @@ enum AppGroup {
 }
 
 /// Share Extension → 主App 的中间传输结构
-struct SharedContent: Codable {
+struct ScreenshotContent: Codable {
     let id: UUID
     let title: String
     let url: String?
@@ -43,7 +42,7 @@ struct SharedContent: Codable {
     let sourceType: String
     let sharedAt: Date
     
-    init(title: String, url: String? = nil, text: String? = nil, imageData: Data? = nil, sourceType: String = "text") {
+    init(title: String, url: String? = nil, text: String? = nil, imageData: Data? = nil, sourceType: String = "截图") {
         self.id = UUID()
         self.title = title
         self.url = url

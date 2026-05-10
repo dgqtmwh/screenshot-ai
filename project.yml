@@ -1,10 +1,10 @@
-name: "AIKnowledgeCapturer"
+name: "ScreenshotAI"
 options:
-  bundleIdPrefix: "com.yourname"
+  bundleIdPrefix: "com.screenshotai"
   deploymentTarget:
     iOS: "18.0"
 targets:
-  AIKnowledgeCapturer:
+  ScreenshotAI:
     type: application
     platform: iOS
     sources:
@@ -12,11 +12,11 @@ targets:
     settings:
       base:
         INFOPLIST_FILE: Resources/Info.plist
-        PRODUCT_BUNDLE_IDENTIFIER: com.yourname.aiknowledgecapturer
+        PRODUCT_BUNDLE_IDENTIFIER: com.screenshotai.app
     dependencies:
-      - target: SaveToKnowledgeCapturer
+      - target: ScreenshotAIExtension
 
-  SaveToKnowledgeCapturer:
+  ScreenshotAIExtension:
     type: app-extension
     platform: iOS
     sources:
@@ -24,4 +24,28 @@ targets:
     settings:
       base:
         INFOPLIST_FILE: ShareExtension/Info.plist
-        PRODUCT_BUNDLE_IDENTIFIER: com.yourname.aiknowledgecapturer.share
+        PRODUCT_BUNDLE_IDENTIFIER: com.screenshotai.app.share
+
+  ScreenshotAIUnitTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Tests/Unit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.screenshotai.unit-tests
+        TEST_TARGET_NAME: ScreenshotAI
+    dependencies:
+      - target: ScreenshotAI
+
+  ScreenshotAIUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - Tests/UI
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.screenshotai.ui-tests
+        TEST_TARGET_NAME: ScreenshotAI
+    dependencies:
+      - target: ScreenshotAI

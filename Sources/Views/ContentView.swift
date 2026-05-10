@@ -1,133 +1,338 @@
 import SwiftUI
 
 struct ContentView: View {
-    @State private var selectedTab = 0
-    @State private var showSettings = false
-    @StateObject private var viewModel = ContentViewModel()
+    @StateObject private var viewModel = ScreenshotViewModel()
+    @State private var showPhotoPicker = false
+    @State private var selectedConfig = false
     
     var body: some View {
-        TabView(selection: $selectedTab) {
-            NavigationStack {
-                ContentListView(viewModel: viewModel)
-                    .toolbar {
-                        ToolbarItem(placement: .navigationBarTrailing) {
-                            Button(action: { showSettings = true }) {
-                                Image(systemName: "gearshape")
-                            }
-                        }
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 20) {
+                    // 使用说明
+                    howToUseCard
+                    
+                    // 快速操作
+                    quickActions
+                    
+                    // 最近处理
+                    if !viewModel.items.isEmpty {
+                        recentSection
+                    } else {
+                        emptyState
                     }
+                }
+                .padding()
             }
-            .tabItem {
-                Label("收藏", systemImage: "tray.full")
-            }
-            .tag(0)
-            
-            NavigationStack {
-                SearchView(viewModel: viewModel)
-            }
-            .tabItem {
-                Label("搜索", systemImage: "magnifyingglass")
-            }
-            .tag(1)
-            
-            NavigationStack {
-                SettingsView()
-            }
-            .tabItem {
-                Label("设置", systemImage: "gearshape")
-            }
-            .tag(2)
-        }
-        .sheet(isPresented: $showSettings) {
-            NavigationStack {
-                SettingsView()
+            .background(Color(.systemGray6).ignoresSafeArea())
+            .navigationTitle("截屏 AI")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("清空") { viewModel.clearAll() }
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                }
             }
         }
-        .onAppear {
-            viewModel.refresh()
+    }
+    
+    // MARK: - 使用说明
+    
+    private var howToUseCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: "info.circle.fill")
+                    .foregroundColor(.accentColor)
+                Text("三步使用")
+                    .font(.headline)
+            }
+            
+            HStack(spacing: 0) {
+                stepView(number: "1", icon: "camera.viewfinder", text: "截屏")
+                Image(systemName: "arrow.right")
+                    .foregroundColor(.secondary)
+                    .padding(.horizontal, 4)
+                stepView(number: "2", icon: "square.and.arrow.up", text: "分享 → 截屏 AI")
+                Image(systemName: "arrow.right")
+                    .foregroundColor(.secondary)
+                    .padding(.horizontal, 4)
+                stepView(number: "3", icon: "doc.text.magnifyingglass", text: "AI 自动处理")
+            }
+        }
+        .padding(16)
+        .background(Color(.systemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+    
+    private func stepView(number: String, icon: String, text: String) -> some View {
+        VStack(spacing: 4) {
+            ZStack {
+                Circle()
+                    .fill(Color.accentColor)
+                    .frame(width: 36, height: 36)
+                Text(number)
+                    .font(.caption.weight(.bold))
+                    .foregroundColor(.white)
+            }
+            Image(systemName: icon)
+                .font(.title3)
+                .foregroundColor(.accentColor)
+            Text(text)
+                .font(.caption2)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+    }
+    
+    // MARK: - 快速操作
+    
+    private var quickActions: some View {
+        HStack(spacing: 12) {
+            Button {
+                showPhotoPicker = true
+            } label: {
+                quickActionButton(
+                    icon: "photo.on.rectangle",
+                    title: "从相册选",
+                    subtitle: "处理已有截图"
+                )
+            }
+            
+            Button {
+                selectedConfig = true
+            } label: {
+                quickActionButton(
+                    icon: "switch.2",
+                    title: "快捷指令",
+                    subtitle: "设置快捷入口"
+                )
+            }
+        }
+    }
+    
+    private func quickActionButton(icon: String, title: String, subtitle: String) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.title2)
+                .foregroundColor(.accentColor)
+            Text(title)
+                .font(.subheadline.weight(.medium))
+            Text(subtitle)
+                .font(.caption2)
+                .foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 16)
+        .background(Color(.systemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+    
+    // MARK: - 最近处理
+    
+    private var recentSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("最近处理")
+                .font(.headline)
+            
+            LazyVStack(spacing: 10) {
+                ForEach(viewModel.items) { item in
+                    ScreenshotCard(item: item)
+                }
+            }
+        }
+    }
+    
+    // MARK: - 空状态
+    
+    private var emptyState: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "camera.viewfinder")
+                .font(.system(size: 48))
+                .foregroundColor(.secondary.opacity(0.5))
+            Text("还没有处理过截图")
+                .font(.headline)
+                .foregroundColor(.secondary)
+            Text("截屏后点击左下角缩略图\n选择「截屏 AI」即可自动处理")
+                .font(.subheadline)
+                .foregroundColor(.tertiary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.top, 40)
+    }
+}
+
+// MARK: - 截图卡片
+
+struct ScreenshotCard: View {
+    let item: ScreenshotItem
+    @State private var showDetail = false
+    
+    var body: some View {
+        Button {
+            showDetail = true
+        } label: {
+            HStack(spacing: 12) {
+                // 缩略图
+                if let data = item.imageData, let uiImage = UIImage(data: data) {
+                    Image(uiImage: uiImage)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: 60, height: 60)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                } else {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(Color(.systemGray5))
+                        .frame(width: 60, height: 60)
+                        .overlay {
+                            Image(systemName: "photo")
+                                .foregroundColor(.secondary)
+                        }
+                }
+                
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.title)
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(1)
+                    
+                    if let summary = item.aiSummary {
+                        Text(summary)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .lineLimit(2)
+                    }
+                    
+                    Text(item.createdAt.formatted(date: .abbreviated, time: .shortened))
+                        .font(.caption2)
+                        .foregroundColor(.tertiary)
+                }
+                
+                Spacer()
+                
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundColor(.tertiary)
+            }
+            .padding(12)
+            .background(Color(.systemBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .sheet(isPresented: $showDetail) {
+            ScreenshotDetailView(item: item)
         }
     }
 }
 
-@MainActor
-class ContentViewModel: ObservableObject {
-    @Published var items: [SavedItem] = []
-    @Published var selectedCategory: String? = nil
-    @Published var searchText = ""
-    @Published var isLoading = false
+// MARK: - 详情页
+
+struct ScreenshotDetailView: View {
+    let item: ScreenshotItem
+    @Environment(\.dismiss) private var dismiss
+    @State private var copied = false
     
-    private let storage = StorageService.shared
-    private let aiService = AIService.shared
-    
-    var categories: [String] {
-        let cats = Set(items.compactMap { $0.category })
-        return ["全部"] + cats.sorted()
-    }
-    
-    var filteredItems: [SavedItem] {
-        var result = items
-        if let cat = selectedCategory, cat != "全部" {
-            result = result.filter { $0.category == cat }
-        }
-        if !searchText.isEmpty {
-            result = result.filter {
-                $0.title.localizedStandardContains(searchText) ||
-                ($0.summary ?? "").localizedStandardContains(searchText)
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    // 原图
+                    if let data = item.imageData, let uiImage = UIImage(data: data) {
+                        Image(uiImage: uiImage)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                    
+                    // AI 结果
+                    if let text = item.recognizedText {
+                        AIResultSection(label: "📝 识别文字", content: text)
+                    }
+                    
+                    if let summary = item.aiSummary {
+                        AIResultSection(label: "🤖 AI 摘要", content: summary)
+                    }
+                    
+                    if let keyInfo = item.keyInfo {
+                        AIResultSection(label: "🔑 关键信息", content: keyInfo)
+                    }
+                    
+                    // 复制按钮
+                    HStack(spacing: 12) {
+                        Button {
+                            let all = [item.recognizedText, item.aiSummary, item.keyInfo]
+                                .compactMap { $0 }
+                                .joined(separator: "\n\n")
+                            UIPasteboard.general.string = all
+                            copied = true
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                                copied = false
+                            }
+                        } label: {
+                            Label(copied ? "已复制" : "复制全部", systemImage: copied ? "checkmark" : "doc.on.doc")
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(Color.accentColor)
+                                .foregroundColor(.white)
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                        }
+                    }
+                }
+                .padding()
+            }
+            .background(Color(.systemGray6))
+            .navigationTitle("详情")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("关闭") { dismiss() }
+                }
             }
         }
-        return result
     }
+}
+
+struct AIResultSection: View {
+    let label: String
+    let content: String
     
-    var isPro: Bool {
-        SubscriptionService.shared.isPro
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(label)
+                .font(.subheadline.weight(.semibold))
+            
+            Text(content)
+                .font(.body)
+                .lineSpacing(4)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(.systemBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+        }
     }
+}
+
+// MARK: - ViewModel
+
+@MainActor
+class ScreenshotViewModel: ObservableObject {
+    @Published var items: [ScreenshotItem] = []
     
-    var canAddMore: Bool {
-        isPro || items.count < FreeTierLimits.maxSavedItems
+    init() {
+        refresh()
     }
     
     func refresh() {
-        items = storage.fetchAll()
+        items = StorageService.shared.fetchAll()
     }
     
-    func delete(_ item: SavedItem) {
-        storage.delete(item)
-        refresh()
-    }
-    
-    func toggleFavorite(_ item: SavedItem) {
-        item.isFavorited.toggle()
-        storage.update()
-        refresh()
-    }
-    
-    func importSharedContent() {
-        let count = storage.importSharedContent()
-        if count > 0 {
-            refresh()
+    func clearAll() {
+        for item in items {
+            StorageService.shared.delete(item)
         }
-    }
-    
-    func processItem(_ item: SavedItem) async {
-        guard let text = item.originalText, !text.isEmpty else { return }
-        
-        isLoading = true
-        defer { isLoading = false }
-        
-        // 分类
-        let category = await aiService.categorize(text, title: item.title)
-        item.category = category
-        
-        // 摘要
-        let summary = await aiService.generateSummary(for: text)
-        item.summary = summary
-        
-        // 标签
-        let tagNames = await aiService.generateTags(text, title: item.title)
-        item.tags = tagNames.map { AITag(name: $0, confidence: 0.8) }
-        
-        item.updatedAt = Date()
-        storage.update()
         refresh()
     }
+}
+
+#Preview {
+    ContentView()
 }

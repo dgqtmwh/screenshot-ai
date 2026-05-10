@@ -1,34 +1,59 @@
-name: Build & Validate
+name: Build & Test
 
 on:
   push:
-    branches: [main]
+    branches: [ main ]
   pull_request:
-    branches: [main]
+    branches: [ main ]
 
 jobs:
   build:
-    name: Build iOS App
-    runs-on: macos-15
-    timeout-minutes: 30
+    name: Build & Test
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        xcode-version: ['16']
 
     steps:
       - uses: actions/checkout@v4
 
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_${{ matrix.xcode-version }}.app/Contents/Developer
+
       - name: Install XcodeGen
         run: brew install xcodegen
-
-      - name: Set Xcode version
-        run: sudo xcode-select -s /Applications/Xcode_16.app/Contents/Developer
 
       - name: Generate Xcode Project
         run: xcodegen generate
 
-      - name: Build (debug, simulator)
+      - name: Build
         run: |
           xcodebuild build \
-            -project AIKnowledgeCapturer.xcodeproj \
-            -scheme AIKnowledgeCapturer \
+            -project ScreenshotAI.xcodeproj \
+            -scheme ScreenshotAI \
+            -sdk iphoneos \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO | xcpretty
+
+      - name: Unit Tests
+        run: |
+          xcodebuild test \
+            -project ScreenshotAI.xcodeproj \
+            -scheme ScreenshotAIUnitTests \
             -sdk iphonesimulator \
-            CODE_SIGNING_ALLOWED=NO \
-            | xcpretty && exit ${PIPESTATUS[0]}
+            -destination 'platform=iOS Simulator,name=iPhone 16 Pro' \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO | xcpretty
+
+      - name: UI Tests
+        run: |
+          xcodebuild test \
+            -project ScreenshotAI.xcodeproj \
+            -scheme ScreenshotAIUITests \
+            -sdk iphonesimulator \
+            -destination 'platform=iOS Simulator,name=iPhone 16 Pro' \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO | xcpretty

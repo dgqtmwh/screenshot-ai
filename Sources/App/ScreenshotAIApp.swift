@@ -1,42 +1,32 @@
 import SwiftUI
 
 @main
-struct AIKnowledgeCapturerApp: App {
+struct ScreenshotAIApp: App {
     @State private var isReady = false
     
     var body: some Scene {
         WindowGroup {
             if isReady {
                 ContentView()
-                    .task {
-                        await SubscriptionService.shared.loadProducts()
-                    }
             } else {
                 VStack(spacing: 20) {
-                    Image(systemName: "brain.head.profile")
+                    Image(systemName: "camera.viewfinder")
                         .font(.system(size: 64))
-                        .foregroundColor(.blue)
-                    Text("知识捕手")
-                        .font(.largeTitle)
-                        .fontWeight(.bold)
+                        .foregroundColor(.accentColor)
+                    Text("截屏 AI")
+                        .font(.largeTitle.weight(.bold))
                     ProgressView()
-                    Text("正在准备你的第二大脑...")
+                    Text("准备就绪...")
                         .foregroundColor(.secondary)
                 }
-                .onAppear {
-                    setupApp()
-                }
+                .onAppear { setupApp() }
             }
         }
     }
     
     private func setupApp() {
         StorageService.shared.setup()
-        
-        // 检查并导入 Share Extension 的内容
         _ = StorageService.shared.importSharedContent()
-        
-        // 标记就绪
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             isReady = true
         }
